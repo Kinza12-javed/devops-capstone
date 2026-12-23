@@ -1,0 +1,401 @@
+# DevOps Capstone: Day 1
+
+Day 1 of my 10-day hands-on DevOps challenge. Topics: Linux, shell scripting and Git.
+This file explains everything I practiced, in simple words. You do not need any experience to follow it. Every part has the idea, the commands, and the reason why.
+
+---
+
+## Words you will see (read this first)
+- **Terminal**: the window where I type commands. I used Ubuntu inside Windows (WSL), which gives a real Linux terminal on a Windows laptop.
+- **Shell (bash)**: the program that reads my commands. Think of it as a waiter: I say what I want, it tells the computer.
+- **`sudo`**: "run this as the administrator". It asks for my Ubuntu password.
+- **`apt install`**: Ubuntu's app store for the terminal. `sudo apt install -y nginx` downloads and installs nginx.
+- **`~/lab`**: a practice folder in my home folder where I tried commands safely.
+- **Script**: a text file that contains a list of commands.
+- **Log**: a diary that a program writes by itself (what happened and when).
+- **`HEAD`** (Git): "the commit I am standing on right now". `HEAD~1` means one commit before it.
+- **`origin`** (Git): the nickname Git gives to the GitHub copy of my repo.
+- **Commit code** (like `d952062`): a short ID Git gives every commit.
+
+---
+
+## Part 1: Moving around in Linux
+
+**Reading the prompt.** In `jawed@laptop:~/lab$`, `jawed` is the user, `laptop` is the computer, `~/lab` is the folder I am in, and `~` means my home folder (`/home/jawed`).
+
+**Paths.** A path is the address of a file or folder. An absolute path starts from the top (`/home/jawed/lab`). A relative path starts from where I am now (`lab/a`).
+
+| Command | What it does |
+|---|---|
+| `pwd` | Shows which folder I am in |
+| `ls` | Lists files and folders |
+| `ls -la` | Long list, including hidden files |
+| `cd folder` | Goes into a folder |
+| `cd ..` | Goes one folder up |
+| `cd ~` | Goes to my home folder |
+| `mkdir -p a/b/c` | Creates folders, even nested ones (`-p`: no error if it already exists) |
+| `touch file.txt` | Creates an empty file |
+| `echo "hello" > file.txt` | Writes text into a file (replaces the old text) |
+| `echo "more" >> file.txt` | Adds a line at the end of a file |
+| `cat file.txt` | Shows what is inside a file |
+| `cp a.txt b.txt` | Copies a file |
+| `mv a.txt folder/` | Moves or renames a file |
+| `rm file.txt` | Deletes a file (there is no recycle bin) |
+| `tree` | Shows folders and files as a tree (install with `sudo apt install -y tree`) |
+
+**Dots, explained**
+- A lone `.` means "this folder". A lone `..` means "the folder above". They exist in every folder and are shortcuts, not real files. Example: if I am in `/home/jawed/devops-capstone`, then `.` is that folder and `..` is `/home/jawed`.
+- To see the real name of `..`, run `realpath ..`, or run `cd ..` and then `pwd`.
+- A name that starts with a dot (like `.git`, `.bashrc`, `.gitconfig`) is a real hidden file or folder. `ls` hides it, `ls -a` shows it.
+- In `ls -l`, the first letter of each line is the type: `d` is a folder, `-` is a normal file.
+
+**Where are my Linux files in Windows?** Open `\\wsl.localhost\Ubuntu\home\jawed` in Windows Explorer, or run `explorer.exe .` inside Ubuntu.
+
+**`>` and `>>`.** `>` replaces what is in the file. `>>` adds to the end. The file is created if it does not exist.
+
+---
+
+## Part 2: File permissions
+
+Every file says who may do what with it. There are three permissions:
+
+| Letter | Meaning | Number |
+|---|---|---|
+| r | read (open and look) | 4 |
+| w | write (change) | 2 |
+| x | execute (run it, or enter a folder) | 1 |
+
+And three kinds of people: the **owner**, the **group**, and **others**.
+
+**Reading `-rwxr-xr--`.** It has 10 characters. Character 1 is the type (`-` file, `d` folder). Characters 2-4 are the owner's permissions, 5-7 the group's, 8-10 everyone else's. A dash means "not allowed".
+
+**Numbers.** Add the numbers for each person, and write three digits in the order owner, group, others. `rwx` = 4+2+1 = 7, `r-x` = 4+1 = 5, `r--` = 4. So `-rwxr-xr--` is `chmod 754`.
+
+| Number | Shape | Used for |
+|---|---|---|
+| 755 | `rwxr-xr-x` (owner everything, others read and run) | scripts, folders |
+| 644 | `rw-r--r--` (owner read and write, others read only) | normal files |
+| 600 | `rw-------` (only the owner) | private files |
+| 400 | `r--------` (only the owner can read) | SSH key files |
+
+**Rules I learned**
+- Read, write and run are separate. A file with `rw-` can be read and changed but not run. Only `x` lets me run it.
+- A script needs `r` **and** `x` to run, because bash must read it before running it. Without `x`: "Permission denied".
+- A folder needs `x` so I can `cd` into it. A folder with 600 or 000 gives "Permission denied" on `cd`.
+- `cat run.sh` only shows the text inside the file (needs `r`). `./run.sh` runs it (needs `r` and `x`). They show different things: one shows the commands, the other shows their result.
+- `chmod +x file` adds execute and keeps the rest. `chmod =x file` throws away all other permissions and leaves only `x` (`---x--x--x`). I did this by mistake, and then the script would not run until I used `chmod 755`.
+- An SSH private key must be `chmod 400`. SSH refuses a key that other users could read. A key is not a script, so it never gets `+x`. The key stays on my laptop, and the server keeps only the public key.
+
+---
+
+## Part 3: Searching and pipes
+
+**grep** finds lines that contain a word, **inside** files.
+
+| Command | What it does |
+|---|---|
+| `grep apple file` | Shows lines containing apple |
+| `grep -i apple file` | Ignores capital or small letters |
+| `grep -v apple file` | Shows lines **without** apple |
+| `grep -c apple file` | Only counts the matching lines |
+| `grep -n apple file` | Shows line numbers |
+| `grep -r word folder` | Searches every file inside a folder |
+
+The output of `grep -r` looks like `file name:the line`. Example: `grep -r "echo" ~/lab` printed `/home/jawed/lab/run.sh:echo "Script chal gaye"`. This is useful on a server when I forget which config file holds a setting.
+
+**find** looks for **file names**, not text inside files: `find ~/lab -name "*.sh"` finds all `.sh` files. The `*` means "anything". `-type d` finds folders only, `-type f` files only.
+
+**sort** puts lines in order. **uniq -c** counts repeated lines, but only when equal lines are next to each other, so I `sort` first. **wc -l** counts lines.
+
+**Pipe `|`** sends the output of one command into the next one.
+
+`sort fruits.txt | uniq -c | sort -rn`
+
+Read it left to right: (1) sort the lines so equal ones sit together, (2) count the repeats, (3) sort the counts, biggest first (`-n` means sort as numbers, so 10 comes after 9; `-r` means biggest first). This is how I find the most common item in a long file.
+
+---
+
+## Part 4: Checking a server's health
+
+| Command | What it tells me |
+|---|---|
+| `uptime` | How long the machine has run, and the load average |
+| `df -h` | How full the disk is |
+| `free -h` | Memory |
+| `ps` | Programs running in my own terminal |
+| `ps aux` | Every program of every user |
+| `top` | Live view of running programs (press `q` to quit) |
+| `sudo ss -tulpn` | Which ports are open and which program uses them |
+
+**Load average** (three numbers) is how busy the machine was over the last 1, 5 and 15 minutes. Think of a shop with one cashier: 0 = no customers, 1 = one customer being served, 3 = one being served and two waiting. Compare it with the number of CPU cores (`nproc`). Near 0 means the machine is resting. Comparing the three numbers shows the trend (rising or falling).
+
+**`df -h`**: `-h` means human-readable (GB, MB instead of huge numbers). Watch `Use%`. Near 100% is dangerous because programs cannot write any more. For my Ubuntu disk, look at the line mounted on `/`.
+
+**`free -h`**: `total` is all memory, `used` is in use, `available` is what new programs can still use (the number that matters). **Swap** is emergency memory on the disk. It is slow and used only when RAM is full, so `0B` swap used is healthy.
+
+**Port.** A port is a numbered door on a computer. A web server listens on port 80, SSH on port 22. In `ss` output, `LISTEN` means someone is waiting at that door. `127.0.0.x` means only this machine can reach it. `0.0.0.0:80` means it can be reached from anywhere.
+
+**IP address.** An IP address is a computer's address on a network. IPv4 (like `172.18.204.165`) and IPv6 (like `2001:db8::1`) are two ways of writing one. The network gives it to the computer. nginx listens on both (`0.0.0.0:80` is IPv4 and `[::]:80` is IPv6).
+
+**Web server practice (nginx).** nginx is a program that serves web pages.
+```
+sudo apt install -y nginx
+sudo service nginx start
+sudo service nginx status
+curl -I http://localhost
+```
+- In `status`, `active (running)` means it is working (press `q` to leave the page).
+- `curl -I` fetches only the top lines of the reply. `200 OK` means the web server answered. It uses port 80 automatically because that is the default for http.
+- `sudo service nginx stop` controls the program directly and needs no port. After it, `curl` shows "Connection refused" because nobody is listening any more. That is how I can tell a program is down.
+
+---
+
+## Part 5: Shell scripts and cron
+
+**Script.** A script is a text file with a list of commands. The first line `#!/bin/bash` says "run this with bash". A line starting with `#` is a comment (a note for humans). I write scripts with `nano` (save: Ctrl+O then Enter, exit: Ctrl+X). To run: `chmod +x script.sh`, then `./script.sh`. Shell = the program that runs commands (bash). Script = the file of commands. Log = a diary written by a program.
+
+**Script basics I used**
+- `NAME=value` stores a value in a variable. `$NAME` uses it.
+- `$(command)` runs a command and puts its result in place, like `$(date)`.
+- `$1` is the first word typed after the script name.
+- `if ... then ... else ... fi` makes a decision (`fi` closes the `if`).
+- `>>` adds output to the end of a file.
+
+### Script 1: health.sh (server health report)
+```
+#!/bin/bash
+# Prints a quick server health report
+echo "=== Health report: $(date) ==="
+echo "--- Uptime ---"
+uptime
+echo "--- Disk ---"
+df -h /
+echo "--- Memory ---"
+free -h
+echo "--- Nginx ---"
+if curl -s -o /dev/null http://localhost; then
+  echo "nginx OK"
+else
+  echo "nginx DOWN"
+fi
+```
+It only checks and reports. It does not start or stop nginx. `curl -s -o /dev/null` stays quiet and throws the page away, because I only care whether nginx answered. If nginx is stopped, the script says `nginx DOWN`.
+
+### Script 2: log-analyzer.sh (summary of a log file)
+`sample.log` is a fake log I made for practice:
+```
+2026-12-22 10:01:05 INFO User login ok
+2026-12-22 10:01:09 ERROR Database connection failed
+2026-12-22 10:02:15 INFO Page opened
+2026-12-22 10:03:40 ERROR Database connection failed
+2026-12-22 10:04:10 WARN Disk almost full
+2026-12-22 10:05:00 ERROR Timeout on payment
+2026-12-22 10:06:30 INFO User logout
+2026-12-22 10:07:12 ERROR Database connection failed
+```
+The script:
+```
+#!/bin/bash
+# Usage: ./log-analyzer.sh sample.log
+FILE=$1
+if [ -z "$FILE" ]; then
+  echo "Usage: ./log-analyzer.sh <logfile>"
+  exit 1
+fi
+echo "Total lines: $(wc -l < $FILE)"
+echo "ERROR count: $(grep -c ERROR $FILE)"
+echo "WARN count: $(grep -c WARN $FILE)"
+echo "--- Most common errors ---"
+grep ERROR $FILE | cut -d' ' -f4- | sort | uniq -c | sort -rn
+```
+- `FILE=$1` stores the file name I typed. `if [ -z "$FILE" ]` means "if I typed nothing", then it prints how to use it and stops.
+- The last line is a pipe: keep only ERROR lines, cut away the first three words (date, time, level) so only the message remains, sort, count repeats, biggest first.
+
+Output for `sample.log`:
+```
+Total lines: 8
+ERROR count: 4
+WARN count: 1
+--- Most common errors ---
+      3 Database connection failed
+      1 Timeout on payment
+```
+
+### Script 3: backup.sh (dated backup)
+```
+#!/bin/bash
+# Backs up ~/lab into a dated tar.gz file
+DEST=~/backups
+mkdir -p $DEST
+NAME="backup-$(date +%Y-%m-%d_%H-%M).tar.gz"
+tar -czf "$DEST/$NAME" -C ~ lab
+echo "Backup created: $DEST/$NAME"
+ls -lh $DEST
+```
+- `DEST=~/backups` is a variable holding the folder path. `mkdir -p $DEST` creates it.
+- `NAME` is built from the date and time, for example `backup-2026-12-23_01-05.tar.gz`.
+- `tar -czf`: `c` create, `z` compress, `f` the file name follows. `-C ~ lab` means "go to home, then back up the folder `lab`".
+- A backup is a snapshot of that moment. Changes made later do not appear in an old backup. Every run makes a **new** file. Two runs in the same minute give the same name, so the second replaces the first.
+
+### cron (running a script automatically)
+cron runs a script on a schedule, with no one typing. It starts by itself with Ubuntu (on a real server it runs all the time; on my laptop it only runs while Ubuntu is open).
+- `crontab -e` edits my list (nano opens, my line goes at the bottom). `crontab -l` only shows it.
+- A line has five time fields then the command: minute, hour, day of month, month, day of week. A `*` means "every". So `* * * * *` runs every minute and `0 2 * * *` runs every day at 2:00 AM.
+- My line: `* * * * * /home/jawed/devops-capstone/scripts/health.sh >> /home/jawed/health.log 2>&1`
+- cron needs the full path of the script. `>> health.log 2>&1` saves the output and errors in a file, so each run adds a new report. I used every minute to test, then changed it to `0 2 * * *`.
+
+---
+
+## Part 6: Git
+
+Git is a time machine for files. It saves snapshots called commits, and everything stays on my own computer.
+
+### The three places
+1. **Working folder**: where I edit files.
+2. **Staging**: `git add` puts chosen files in a box for the next snapshot.
+3. **Repository**: `git commit -m "note"` seals the box and saves the snapshot in history.
+
+**Why staging?** It lets me choose what goes into a commit. If `health.sh` is finished and `backup.sh` is half done, I can `git add health.sh` and commit only that. `git add .` means "everything".
+
+**Commit saves only on my laptop.** Git keeps its history in a hidden `.git` folder inside the project (created by `git init`). My name and email are in `~/.gitconfig`. GitHub gets commits only when I `git push`.
+
+**Flags.** `-m` is "message": the note that explains the commit (it is stored in history, not in any file). Without `-m`, Git opens an editor. `--oneline` prints each commit on one short line. `-c` means "create".
+
+**Status messages**
+- `Untracked files`: Git sees the file, but I have not added it.
+- `Changes to be committed`: the file is staged but not sealed.
+- `nothing to commit, working tree clean`: everything is saved.
+
+### Branches
+A branch is a separate line of work. **A new branch starts from the commit I am standing on when I create it.** `git switch -c feature` creates `feature` and moves to it. `git branch` lists branches, and `*` marks the one I am on. `main` is only the name of the first branch (set with `git config --global init.defaultBranch main`); it exists once `git init` creates the repo.
+
+### How to read the graph
+`git log --oneline --graph` draws history, newest on top. `*` is a commit, `|` is a line of history, `|\` is where two lines split or join, `|/` is where they meet. The names in brackets, like `(HEAD -> main)` and `(feature)`, show which branch points to which commit. Trust the labels, not left or right position. `HEAD` means where I am standing now.
+
+### Merge: a full example
+`main` had one commit, `Add Color`, where `notes.txt` says `color: blue`. Then:
+1. I created `feature` and changed the line to `color: green` (commit `Make color green`).
+2. I went back to `main` and changed the same line to `color: red` (commit `Make color red`).
+
+Both changed the **same line differently**, so merging causes a **conflict**. I stood on `main` and ran `git merge feature`.
+
+**Where does the conflict appear?** Git edits the file `notes.txt` in my working folder (on the branch I am standing on). It does not create a new file. It writes both versions inside it:
+```
+<<<<<<< HEAD
+color: red
+=======
+color: green
+>>>>>>> feature
+```
+Above `=======` is my current branch (`HEAD` is `main`). Below it is the branch I am merging in (`feature`). Blue is gone because both branches replaced it. I kept red, deleted the three marker lines, and ran:
+```
+git add notes.txt
+git commit -m "merge feature keep red"
+```
+My real graph afterwards:
+```
+*   dd55153 (HEAD -> main) merge feature keep red   <- extra "merge commit"
+|\
+| * 40f4086 (feature) Make color green
+* | b57aa11 Make color red
+|/
+* 1684314 Add Color
+```
+- Only `main` changed. `feature` still says green and still points to `40f4086`. A merge changes only the branch I am standing on.
+- Old commits are untouched. Merge adds one new commit that ties the two lines together.
+- Only two branches exist. The merge commit is a commit, not a branch.
+
+### Rebase: a full example
+`main` was at `dd55153`. I created `feature2` from there and made `size.txt` with `size: small` (commit `Add size small`). Back on `main` I made `size.txt` with `size: large` (commit `Add size large`). Both made the same file differently.
+```
+              Add size small   (feature2)
+             /
+dd55153 ----+
+             \
+              Add size large   (main)
+```
+I stood on `feature2` and ran `git rebase main`. Git lifts my commit off, moves my branch to the newest commit of `main`, then puts my commit back on top. The file clashed, so a conflict came. During a rebase, `HEAD` (above `=======`) is the branch I am rebasing **onto** (`large`), and below is **my own commit** (`small`). I kept one line, removed the markers and ran:
+```
+git add size.txt
+git rebase --continue
+```
+My real graph afterwards:
+```
+* d952062 (HEAD -> feature2) Add size small
+* 36863c7 (main) Add size large
+*   dd55153 merge feature keep red
+```
+- One straight line. No fork and no extra merge commit.
+- `Add size small` now has a new code (`d952062`). The change is the same, but its parent changed, so Git re-created the commit.
+- `main` did not move. Only `feature2` changed.
+- `[detached HEAD ...]` appears during a rebase. It is temporary and ends when the rebase finishes.
+
+### Merge vs rebase, same situation side by side
+If I had merged `feature2` into `main` instead, the graph would look like this:
+```
+*   a1b2c3d (HEAD -> main) Merge feature2     <- extra commit
+|\
+| * 9f8e7d6 (feature2) Add size small
+* | 36863c7 Add size large
+|/
+* dd55153 merge feature keep red
+```
+The final file content is the same either way. Only the shape of history differs.
+
+| | Merge | Rebase |
+|---|---|---|
+| Extra commit | Yes (merge commit) | No |
+| Shape | Fork and join (`\|\` and `\|/`) | One straight line |
+| My commits | Unchanged | Re-created with new codes |
+| Use when | Branch is shared, or I want the true story | My own branch, to keep history clean |
+
+If I see `|\` and `|/` in the graph, a merge happened. A single column of `*` means straight history.
+
+### When does a conflict happen?
+- Same line changed **differently** in two branches: conflict.
+- Same line changed to **exactly the same** text: no conflict.
+- Different lines or places changed: Git joins them automatically.
+
+### Fixing mistakes
+- **Unsaved changes:** `git stash` puts them in a drawer and the file returns to the last commit. `git stash list` shows the drawer, `git stash pop` brings the changes back, `git restore file` throws unsaved changes away. Stash only works for changes that are not committed yet.
+- **Undo the last commit but keep my work:** `git reset --soft HEAD~1`. `HEAD~1` means one commit before where I am. The commit leaves the log, the file stays staged.
+- **Find a lost commit:** `git reflog` lists every place `HEAD` has been, with codes. To bring one back safely: `git switch -c recovered <code>` (use a real code from the reflog). That makes a new branch at that commit, and the commit then shows in `git log`, not in `git status` (status only shows unsaved changes).
+- **Undo a commit safely:** `git revert HEAD` makes a new commit that does the opposite of the last one. The log then shows `Revert "Add bad line"` above `Add bad line`, and both stay in history.
+- **Reset vs revert:** reset moves history backwards as if the commit never happened (like erasing pencil), only for my own local work. Revert adds a new commit that cancels the old one (like writing "cancelled" in pen), safe for shared work because nobody's history breaks.
+
+---
+
+## Part 7: Putting the code on GitHub
+
+`git commit` saves only on my computer. GitHub is a website that keeps an online copy. Sending commits there is called a **push**.
+
+1. Create an **empty** repository on GitHub (do not add a README, .gitignore or license).
+2. Create a Personal Access Token (it works like a password for Git): GitHub, Settings, Developer settings, Personal access tokens, Tokens (classic), scope `repo`. Never share it or write it in a file.
+3. Run:
+```
+git remote add origin https://github.com/<username>/devops-capstone.git
+git push -u origin main
+```
+`origin` is the nickname for the GitHub copy. `-u` means later I can just type `git push`. When Git asks for a password, paste the token (nothing shows on screen, that is normal).
+
+Never commit keys, tokens or secrets. `.gitignore` lists what Git must ignore:
+```
+*.pem
+.env
+*.tar.gz
+```
+
+---
+
+## If I forget my Ubuntu password
+In Windows PowerShell run `wsl -d Ubuntu -u root`, then `passwd jawed`, type the new password myself, then `exit`. Use `-d Ubuntu`, because plain `wsl -u root` may open a different Linux (like docker-desktop).
+
+## My mistakes and what they taught me
+- `chmod =x` removed read and write too. Use `+x`.
+- `cd` failed on a folder with no `x` permission.
+- Typing `password` instead of `passwd` gives "command not found".
+- A new branch starts from the commit I am standing on.
+- A commit is saved on my laptop only. It is not on GitHub until I push.
+
+## Day 1 result
+Three working scripts, one cron job, a Git repo with merge and rebase practice, and this README.
