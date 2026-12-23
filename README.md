@@ -57,34 +57,166 @@ This file explains everything I practiced, in simple words. You do not need any 
 
 ## Part 2: File permissions
 
-Every file says who may do what with it. There are three permissions:
+**Why this part matters.** Linux is a system with many users, and every file says **who may do what** with it. On a server this protects secrets (like SSH keys) and stops mistakes. It is also the reason a script gives "Permission denied" the first time, which every DevOps beginner meets.
 
+### Overview: all commands and ideas of this part
+
+| Command or idea | What it does |
+|---|---|
+| `ls -l` | Shows the permissions of each file |
+| `r`, `w`, `x` | Read (4), write (2), execute (1) |
+| `chmod +x file` | Adds the "run" permission and keeps everything else |
+| `chmod 755 file` | Sets the permissions with numbers |
+| `chmod 400 key.pem` | Makes a file readable only by me |
+| `./script.sh` | Runs a script in the current folder |
+| `cat script.sh` | Shows the text inside a script (does not run it) |
+| `mkdir`, `chmod 000/600/755 folder` | Folder permissions: why `cd` can be denied |
+
+### 2.1 Reading `ls -l`
+```
+# Long list: the first 10 characters are the permissions
+ls -l run.sh
+```
+Example output:
+```
+-rwxr-xr-x 1 jawed jawed 31 Dec 22 10:15 run.sh
+```
+Take the first 10 characters, `-rwxr-xr-x`, and split them:
+
+| Characters | Meaning |
+|---|---|
+| 1st: `-` | Type: `-` is a file, `d` is a folder |
+| 2nd to 4th: `rwx` | What the **owner** can do |
+| 5th to 7th: `r-x` | What the **group** can do |
+| 8th to 10th: `r-x` | What **everyone else** (others) can do |
+
+A dash means "not allowed". So the owner can read, write and run; the group and others can read and run but not change.
+
+### 2.2 The three permissions and their numbers
 | Letter | Meaning | Number |
 |---|---|---|
-| r | read (open and look) | 4 |
-| w | write (change) | 2 |
-| x | execute (run it, or enter a folder) | 1 |
+| `r` | read (open and look) | 4 |
+| `w` | write (change) | 2 |
+| `x` | execute (run a file, or enter a folder) | 1 |
 
-And three kinds of people: the **owner**, the **group**, and **others**.
+For each person I **add** the numbers that are allowed, then write three digits: owner, group, others.
+- `rwx` = 4 + 2 + 1 = **7**
+- `r-x` = 4 + 1 = **5**
+- `r--` = **4**
 
-**Reading `-rwxr-xr--`.** It has 10 characters. Character 1 is the type (`-` file, `d` folder). Characters 2-4 are the owner's permissions, 5-7 the group's, 8-10 everyone else's. A dash means "not allowed".
+So `rwxr-xr-x` is **755**, and `-rwxr-xr--` would be 754.
 
-**Numbers.** Add the numbers for each person, and write three digits in the order owner, group, others. `rwx` = 4+2+1 = 7, `r-x` = 4+1 = 5, `r--` = 4. So `-rwxr-xr--` is `chmod 754`.
+The numbers I use most:
 
 | Number | Shape | Used for |
 |---|---|---|
-| 755 | `rwxr-xr-x` (owner everything, others read and run) | scripts, folders |
+| 755 | `rwxr-xr-x` (owner everything, others read and run) | scripts and folders |
 | 644 | `rw-r--r--` (owner read and write, others read only) | normal files |
 | 600 | `rw-------` (only the owner) | private files |
 | 400 | `r--------` (only the owner can read) | SSH key files |
 
-**Rules I learned**
-- Read, write and run are separate. A file with `rw-` can be read and changed but not run. Only `x` lets me run it.
-- A script needs `r` **and** `x` to run, because bash must read it before running it. Without `x`: "Permission denied".
-- A folder needs `x` so I can `cd` into it. A folder with 600 or 000 gives "Permission denied" on `cd`.
-- `cat run.sh` only shows the text inside the file (needs `r`). `./run.sh` runs it (needs `r` and `x`). They show different things: one shows the commands, the other shows their result.
-- `chmod +x file` adds execute and keeps the rest. `chmod =x file` throws away all other permissions and leaves only `x` (`---x--x--x`). I did this by mistake, and then the script would not run until I used `chmod 755`.
-- An SSH private key must be `chmod 400`. SSH refuses a key that other users could read. A key is not a script, so it never gets `+x`. The key stays on my laptop, and the server keeps only the public key.
+### 2.3 `chmod +x`: making a script runnable
+I made a tiny script `run.sh` that only prints a sentence:
+```
+# run.sh prints one sentence
+echo "Script chal gaye"
+```
+A new file (made with `nano`, `touch` or `echo >`) always starts as **644**, which is `rw-r--r--`. That means **nobody** has the `x` (execute) permission. So when I tried to run it:
+```
+./run.sh
+```
+```
+bash: ./run.sh: Permission denied
+```
+Linux refused because the file is not allowed to run. Reading the text and running the file are different things.
+
+**The fix is `chmod +x`.** `+x` means "add the x permission". Here is the permission box before and after:
+
+```
+                 owner   group   others
+BEFORE  (644)    r  w  -   r  -  -   r  -  -     -rw-r--r--
+                          chmod +x run.sh
+AFTER   (755)    r  w  x   r  -  x   r  -  x     -rwxr-xr-x
+```
+Or as a table:
+
+| | owner | group | others |
+|---|---|---|---|
+| read `r` | yes | yes | yes |
+| write `w` | yes | no | no |
+| execute `x`, **before** | no | no | no |
+| execute `x`, **after** `+x` | **yes** | **yes** | **yes** |
+
+What happened:
+- `+x` put an `x` in all three places: owner, group and others. Now everyone can run it.
+- It **did not touch** `r` and `w`. They stay exactly as they were. That is what "add" means, and it is why `+x` is the safe command to use.
+- The result `rwxr-xr-x` is the same as the number **755**. So `chmod +x run.sh` and `chmod 755 run.sh` give the same result for a normal new file.
+- If I want to add run permission **only for me**, I write `chmod u+x run.sh` (`u` = user, the owner).
+
+```
+chmod +x run.sh
+ls -l run.sh
+./run.sh
+```
+```
+-rwxr-xr-x 1 jawed jawed 31 Dec 22 10:15 run.sh
+Script chal gaye
+```
+
+**Why a script needs `r` and `x` both:** `x` lets Linux start it, and `r` lets bash read the commands inside. A script with `x` but without `r` still fails.
+
+**`cat` vs `./`:**
+- `cat run.sh` shows the text inside (needs `r`). Output: `echo "Script chal gaye"`.
+- `./run.sh` runs it (needs `r` and `x`). Output: `Script chal gaye`.
+
+They show different things: the commands inside, or the result of running them. The `./` means "the file in this folder", because Linux does not look in the current folder by default.
+
+### 2.4 Folder permissions: why `cd` said "Permission denied"
+Folders use the same letters `r`, `w`, `x`, but they mean something different:
+
+| Letter | On a file | On a folder |
+|---|---|---|
+| `r` | open and read it | see the **names** inside (`ls`) |
+| `w` | change it | create and delete things inside |
+| `x` | run it | **go inside** it (`cd`) |
+
+I tested this on a folder called `kinza`:
+```
+mkdir kinza
+chmod 000 kinza     # nobody may do anything
+cd kinza
+```
+```
+bash: cd: kinza: Permission denied
+```
+Then I tried `600` (`rw-`, which has **no** `x`). It gave the same error, because without `x` nobody can enter. Then I fixed it:
+```
+chmod 755 kinza
+cd kinza
+```
+Now it worked, because `755` has `x` for everyone.
+
+| Number I set on the folder | Has `x`? | Result of `cd kinza` |
+|---|---|---|
+| `000` | no | Permission denied |
+| `600` | no | Permission denied |
+| `755` | yes | Works |
+
+The lesson: for a **file**, `x` means "may run". For a **folder**, `x` means "may enter". A normal folder is 755.
+
+### 2.5 SSH keys use `chmod 400`
+When I connect to a server (from Day 2 on), I log in with a **key file** (for example `mykey.pem`). SSH refuses a key that other users could read, because anyone could then steal it. So:
+```
+# Only I can read it, nobody can change or run it
+chmod 400 mykey.pem
+```
+A key is not a script, so it never gets `+x`. The **private** key stays on my laptop only. The server keeps the matching public key. I never put a `.pem` file in Git (my `.gitignore` blocks it).
+
+### 2.6 What I learned in this part
+- `r`, `w`, `x` are three separate permissions: 4, 2, 1.
+- A new file is 644 and cannot run. `chmod +x` adds the run permission for owner, group and others, and keeps everything else.
+- A script needs `r` **and** `x`. A folder needs `x` so I can `cd` into it.
+- Keys are `chmod 400` and never go to GitHub.
 
 ---
 
