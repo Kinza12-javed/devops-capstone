@@ -222,28 +222,106 @@ A key is not a script, so it never gets `+x`. The **private** key stays on my la
 
 ## Part 3: Searching and pipes
 
-**grep** finds lines that contain a word, **inside** files.
+**Why this part matters.** On a server there are thousands of files and long log files. I cannot read them by eye. I need tools that **find** a file, **search** inside files, and **count or sort** lines. The idea that ties them together is the **pipe**: the output of one small tool becomes the input of the next.
+
+### Overview: all commands of this part
 
 | Command | What it does |
 |---|---|
-| `grep apple file` | Shows lines containing apple |
-| `grep -i apple file` | Ignores capital or small letters |
-| `grep -v apple file` | Shows lines **without** apple |
-| `grep -c apple file` | Only counts the matching lines |
-| `grep -n apple file` | Shows line numbers |
-| `grep -r word folder` | Searches every file inside a folder |
+| `grep word file` | Shows the lines that contain `word` |
+| `grep -i word file` | Same, ignoring capital or small letters |
+| `grep -v word file` | Shows the lines that do **not** contain `word` |
+| `grep -c word file` | Only counts the matching lines |
+| `grep -n word file` | Shows line numbers |
+| `grep -r word folder` | Searches inside every file of a folder |
+| `find folder -name "*.sh"` | Finds files by **name** |
+| `find folder -type d` / `-type f` | Finds only folders / only files |
+| `sort file` | Puts the lines in order |
+| `uniq -c` | Counts repeated lines next to each other |
+| `wc -l file` | Counts lines |
+| `cmd1 \| cmd2` | Pipe: sends the output of `cmd1` into `cmd2` |
 
-The output of `grep -r` looks like `file name:the line`. Example: `grep -r "echo" ~/lab` printed `/home/jawed/lab/run.sh:echo "Script chal gaye"`. This is useful on a server when I forget which config file holds a setting.
+The examples below use a small practice file `fruits.txt`:
+```
+apple
+banana
+apple
+mango
+apple
+banana
+```
 
-**find** looks for **file names**, not text inside files: `find ~/lab -name "*.sh"` finds all `.sh` files. The `*` means "anything". `-type d` finds folders only, `-type f` files only.
+### 3.1 `grep`: search **inside** files
+```
+# Shows only the lines that contain "apple"
+grep apple fruits.txt
+```
+```
+apple
+apple
+apple
+```
+The options change what I get:
+- `grep -c apple fruits.txt` prints `3` (only the count).
+- `grep -n apple fruits.txt` prints `1:apple`, `3:apple`, `5:apple` (line number, then the line).
+- `grep -v apple fruits.txt` prints `banana`, `mango`, `banana` (everything **except** apple).
+- `grep -i APPLE fruits.txt` still finds `apple` (ignores letter case).
 
-**sort** puts lines in order. **uniq -c** counts repeated lines, but only when equal lines are next to each other, so I `sort` first. **wc -l** counts lines.
+### 3.2 `grep -r`: search a whole folder
+```
+# Looks inside every file under ~/lab for the word "echo"
+grep -r "echo" ~/lab
+```
+Output (I got this line):
+```
+/home/jawed/lab/run.sh:echo "Script chal gaye"
+```
+The format is `file name:the line`. This tells me **which file** has the word and **what the line says**. On a server this is how I find which config file holds a setting I forgot.
 
-**Pipe `|`** sends the output of one command into the next one.
+### 3.3 `find`: search by **file name**
+`grep` looks at text **inside** files. `find` looks at the **names** of files and folders.
+```
+# Finds every file in ~/lab whose name ends with .sh
+find ~/lab -name "*.sh"
+```
+```
+/home/jawed/lab/run.sh
+/home/jawed/lab/hello.sh
+```
+- `~/lab` is **where** to look. `find` also searches all subfolders.
+- `-name "*.sh"` is **what** to look for. The `*` means "anything", so `*.sh` is "any name ending in `.sh`". The quotes stop the shell from changing the `*` before `find` sees it.
+- `-type d` finds folders only, `-type f` finds files only. I can combine them: `find ~/lab -type f -name "*.txt"`.
 
-`sort fruits.txt | uniq -c | sort -rn`
+Remember it like this: **`grep` = words inside files, `find` = names of files.**
 
-Read it left to right: (1) sort the lines so equal ones sit together, (2) count the repeats, (3) sort the counts, biggest first (`-n` means sort as numbers, so 10 comes after 9; `-r` means biggest first). This is how I find the most common item in a long file.
+### 3.4 `sort`, `uniq -c`, `wc -l`
+- `sort fruits.txt` puts the lines in alphabetical order: `apple apple apple banana banana mango`.
+- `uniq -c` counts how many times a line repeats, **but only when the same lines are next to each other**. On the unsorted file it counts each line as `1`, which is useless. So I always `sort` first.
+- `wc -l` counts lines. `wc -l fruits.txt` prints `6 fruits.txt`. With `wc -l < fruits.txt` it prints just `6`, without the file name (the `<` feeds the file in as input). This clean number is what my scripts use.
+
+### 3.5 The pipe `|`: connecting tools
+The pipe `|` takes the output of the command on its left and gives it to the command on its right.
+```
+# Counts how often each fruit appears, most common first
+sort fruits.txt | uniq -c | sort -rn
+```
+```
+      3 apple
+      2 banana
+      1 mango
+```
+Read it from left to right, one step at a time:
+1. `sort fruits.txt` puts equal lines next to each other.
+2. `uniq -c` counts each group: `3 apple`, `2 banana`, `1 mango`.
+3. `sort -rn` sorts those counts. `-n` means sort **as numbers** (so 10 counts as bigger than 9, not smaller as it would in alphabetical order). `-r` means **reverse**, so the biggest number comes first.
+
+This three-step pattern finds the most common item in any long file. In Part 5 I use exactly this to find the most common error in a log.
+
+### 3.6 What I learned in this part
+- `grep` searches inside files, `find` searches file names.
+- `grep -r` searches a whole folder and shows `file:line`.
+- Always `sort` before `uniq -c`.
+- A pipe lets small tools work together like an assembly line.
 
 ---
 
@@ -363,16 +441,58 @@ The result was `Connection refused`. Nobody is waiting at port 80 any more, so t
 
 ## Part 5: Shell scripts and cron
 
-**Script.** A script is a text file with a list of commands. The first line `#!/bin/bash` says "run this with bash". A line starting with `#` is a comment (a note for humans). I write scripts with `nano` (save: Ctrl+O then Enter, exit: Ctrl+X). To run: `chmod +x script.sh`, then `./script.sh`. Shell = the program that runs commands (bash). Script = the file of commands. Log = a diary written by a program.
+**Why this part matters.** A DevOps engineer does not repeat the same commands by hand every day. They write the commands once in a **script**, and let the computer run it automatically on a schedule with **cron**. In this part I built three real scripts (a health report, a log analyzer and a backup) and made one of them run by itself.
 
-**Script basics I used**
-- `NAME=value` stores a value in a variable. `$NAME` uses it.
-- `$(command)` runs a command and puts its result in place, like `$(date)`.
-- `$1` is the first word typed after the script name.
-- `if ... then ... else ... fi` makes a decision (`fi` closes the `if`).
-- `>>` adds output to the end of a file.
+### Overview: all commands and ideas of this part
 
-### Script 1: health.sh (server health report)
+| Command or idea | What it does |
+|---|---|
+| `nano file` | Opens a simple text editor in the terminal |
+| `#!/bin/bash` | First line of a script: "run this with bash" |
+| `chmod +x script.sh` | Gives the script permission to run |
+| `./script.sh` | Runs the script |
+| `NAME=value` and `$NAME` | A variable: store a value, use it later |
+| `$(command)` | Runs a command and puts its result in place |
+| `$1` | The first word typed after the script name |
+| `if ... then ... else ... fi` | Makes a decision |
+| `>>` | Adds output to the end of a file |
+| `tar -czf` | Packs and compresses a folder into one file |
+| `crontab -e` / `crontab -l` | Edits / shows my scheduled jobs |
+| `* * * * *` | The five time fields of a cron job |
+
+### 5.1 Four words: shell, bash, script, log
+- **Shell**: the program that reads my commands and runs them. **bash** is the most common shell on Linux, and it is the one I use.
+- **Script**: a text file that contains a list of commands. Instead of typing ten commands, I run one file.
+- **Log**: a diary that a program writes by itself (what happened and when). Scripts and servers write logs, and I read them to find problems.
+- **Comment**: a line that starts with `#`. It is a note for humans, and the computer ignores it. (The very first line `#!/bin/bash` is special: it tells Linux which program runs the file.)
+
+### 5.2 Writing a script with `nano`
+I write a script in the `nano` editor:
+```
+# Opens (or creates) the file in nano
+nano health.sh
+```
+Then I type or paste the commands. The keys are shown at the bottom of the screen (`^` means Ctrl):
+- `Ctrl+O`, then `Enter`: save.
+- `Ctrl+X`: exit.
+- `Ctrl+K`: cut a whole line. `Ctrl+W`: search.
+
+To run it, the file needs the `x` permission (Part 2):
+```
+chmod +x health.sh
+./health.sh
+```
+For a tiny file of one line I can use `echo "text" > file` (Part 1). For a script with many lines, `nano` is easier.
+
+### 5.3 Script basics I used
+- `NAME=value` stores a value in a **variable** (no spaces around `=`). `$NAME` uses it later.
+- `$(command)` runs the command and puts its **result** in place. For example `$(date)` becomes the current date and time.
+- `$1` is the first word typed after the script name. If I run `./log-analyzer.sh sample.log`, then `$1` is `sample.log`.
+- `if ... then ... else ... fi` makes a decision. `fi` is `if` backwards and closes it.
+- `>>` adds the output to the end of a file instead of printing it on the screen.
+
+### 5.4 Script 1: `health.sh` (server health report)
+**Purpose:** print the checks from Part 4 as one tidy report.
 ```
 #!/bin/bash
 # Prints a quick server health report
@@ -390,10 +510,33 @@ else
   echo "nginx DOWN"
 fi
 ```
-It only checks and reports. It does not start or stop nginx. `curl -s -o /dev/null` stays quiet and throws the page away, because I only care whether nginx answered. If nginx is stopped, the script says `nginx DOWN`.
+Line by line:
+- `echo "=== Health report: $(date) ==="` prints a title with the current time.
+- `uptime`, `df -h /`, `free -h` run the Part 4 commands. `df -h /` checks only the main disk.
+- The `if` line asks `curl` to visit `http://localhost`. `-s` means silent and `-o /dev/null` throws the page away, because I only care **whether nginx answered**. If it answered, the command succeeded and the script prints `nginx OK`. If nginx is stopped, `curl` fails and it prints `nginx DOWN`.
+- The script only **checks and reports**. It never starts or stops nginx.
 
-### Script 2: log-analyzer.sh (summary of a log file)
-`sample.log` is a fake log I made for practice:
+Output (the shape; my numbers differ, and the last line was `nginx OK`):
+```
+=== Health report: Tue Dec 22 11:47:01 PKT 2026 ===
+--- Uptime ---
+ 11:47:01 up 2:10, 1 user, load average: 0.04, 0.03, 0.00
+--- Disk ---
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sdc       1007G   12G  944G   2% /
+--- Memory ---
+               total   used   free  shared  buff/cache  available
+Mem:           3.8Gi  400Mi  3.0Gi   2Mi       450Mi       3.2Gi
+Swap:          1.0Gi     0B  1.0Gi
+--- Nginx ---
+nginx OK
+```
+If I stop nginx first (`sudo service nginx stop`), the last line changes to `nginx DOWN`.
+
+### 5.5 Script 2: `log-analyzer.sh` (summary of a log file)
+**Purpose:** read a log file and tell me how many errors there are and which one is the most common.
+
+`sample.log` is a practice log I made (a real server log looks the same, only longer):
 ```
 2026-12-22 10:01:05 INFO User login ok
 2026-12-22 10:01:09 ERROR Database connection failed
@@ -404,6 +547,8 @@ It only checks and reports. It does not start or stop nginx. `curl -s -o /dev/nu
 2026-12-22 10:06:30 INFO User logout
 2026-12-22 10:07:12 ERROR Database connection failed
 ```
+Each line is: date, time, level (`INFO` normal, `WARN` warning, `ERROR` problem), then the message.
+
 The script:
 ```
 #!/bin/bash
@@ -419,10 +564,18 @@ echo "WARN count: $(grep -c WARN $FILE)"
 echo "--- Most common errors ---"
 grep ERROR $FILE | cut -d' ' -f4- | sort | uniq -c | sort -rn
 ```
-- `FILE=$1` stores the file name I typed. `if [ -z "$FILE" ]` means "if I typed nothing", then it prints how to use it and stops.
-- The last line is a pipe: keep only ERROR lines, cut away the first three words (date, time, level) so only the message remains, sort, count repeats, biggest first.
+Line by line:
+- `FILE=$1` stores the file name I typed after the script name.
+- `if [ -z "$FILE" ]` means "if I typed nothing". Then the script prints how to use it and stops (`exit 1`). So `./log-analyzer.sh` alone prints `Usage: ./log-analyzer.sh <logfile>`.
+- `wc -l < $FILE` counts the lines. `grep -c ERROR $FILE` counts the lines that contain ERROR. `grep -c WARN` does the same for WARN.
+- The last line is a pipe with five steps (Part 3):
+  1. `grep ERROR $FILE` keeps only the ERROR lines.
+  2. `cut -d' ' -f4-` cuts every line at the spaces (`-d' '`) and keeps field 4 to the end (`-f4-`). That removes the date, time and level, so only the message is left.
+  3. `sort` puts equal messages together.
+  4. `uniq -c` counts each message.
+  5. `sort -rn` puts the biggest count first.
 
-Output for `sample.log`:
+Output for `./log-analyzer.sh sample.log`:
 ```
 Total lines: 8
 ERROR count: 4
@@ -431,8 +584,10 @@ WARN count: 1
       3 Database connection failed
       1 Timeout on payment
 ```
+In one glance I know the most common problem is the database connection.
 
-### Script 3: backup.sh (dated backup)
+### 5.6 Script 3: `backup.sh` (dated backup)
+**Purpose:** pack my `~/lab` folder into one dated compressed file.
 ```
 #!/bin/bash
 # Backs up ~/lab into a dated tar.gz file
@@ -443,17 +598,70 @@ tar -czf "$DEST/$NAME" -C ~ lab
 echo "Backup created: $DEST/$NAME"
 ls -lh $DEST
 ```
-- `DEST=~/backups` is a variable holding the folder path. `mkdir -p $DEST` creates it.
-- `NAME` is built from the date and time, for example `backup-2026-12-23_01-05.tar.gz`.
-- `tar -czf`: `c` create, `z` compress, `f` the file name follows. `-C ~ lab` means "go to home, then back up the folder `lab`".
-- A backup is a snapshot of that moment. Changes made later do not appear in an old backup. Every run makes a **new** file. Two runs in the same minute give the same name, so the second replaces the first.
+Line by line:
+- `DEST=~/backups` stores the folder where backups go, which is `/home/jawed/backups`. `mkdir -p $DEST` creates it if it does not exist (this is where the `backups` folder comes from).
+- `NAME=...` builds a file name from the date and time, for example `backup-2026-12-23_01-05.tar.gz`. The date inside the name makes every backup unique.
+- `tar -czf file -C ~ lab` creates the backup: `c` create, `z` compress, `f` the file name comes next. `-C ~ lab` means "first go to my home folder, then pack the folder `lab`". (`-zcf` is the same thing, the order of the letters does not matter.)
+- `ls -lh $DEST` lists the backups with sizes.
 
-### cron (running a script automatically)
-cron runs a script on a schedule, with no one typing. It starts by itself with Ubuntu (on a real server it runs all the time; on my laptop it only runs while Ubuntu is open).
-- `crontab -e` edits my list (nano opens, my line goes at the bottom). `crontab -l` only shows it.
-- A line has five time fields then the command: minute, hour, day of month, month, day of week. A `*` means "every". So `* * * * *` runs every minute and `0 2 * * *` runs every day at 2:00 AM.
-- My line: `* * * * * /home/jawed/devops-capstone/scripts/health.sh >> /home/jawed/health.log 2>&1`
-- cron needs the full path of the script. `>> health.log 2>&1` saves the output and errors in a file, so each run adds a new report. I used every minute to test, then changed it to `0 2 * * *`.
+Output (example):
+```
+Backup created: /home/jawed/backups/backup-2026-12-23_01-05.tar.gz
+total 4.0K
+-rw-r--r-- 1 jawed jawed 198 Dec 23 01:05 backup-2026-12-23_01-05.tar.gz
+```
+Things to remember about a backup:
+- It is a **snapshot** of that moment. If I change a file in `lab` later, or add a new file, the old backup does **not** change. To capture the new state I run `./backup.sh` again.
+- Every run makes a **new** file. If I run it twice in the same minute, the name is the same, so the second replaces the first.
+- To check what is inside without opening it: `tar -tzf ~/backups/backup-....tar.gz`.
+- To get the files back (into a test folder): `mkdir ~/restore-test` then `tar -xzf ~/backups/backup-....tar.gz -C ~/restore-test`. A backup you have never restored is not a proven backup.
+
+### 5.7 cron: running a script by itself
+**cron** is the clock of Linux. It reads a list of jobs (my **crontab**) and runs each job at its time, with nobody typing. On Ubuntu it starts by itself when Ubuntu starts. On a real server it runs all the time. On my laptop it runs only while Ubuntu is open.
+
+```
+# Opens my list of jobs in an editor (the first time it asks which editor: choose nano)
+crontab -e
+# Only shows my list, does not change it
+crontab -l
+```
+The file that opens first has many lines starting with `#`. Those are only comments that explain the format. My job goes at the **bottom**.
+
+A job line has **five time fields**, then the command:
+```
+# minute  hour  day-of-month  month  day-of-week   command
+  *       *     *             *      *             command
+```
+A `*` means "every". So:
+- `* * * * *` runs every minute.
+- `0 2 * * *` runs every day at 2:00 AM (minute 0, hour 2).
+
+My job:
+```
+* * * * * /home/jawed/devops-capstone/scripts/health.sh >> /home/jawed/health.log 2>&1
+```
+- It needs the **full path** of the script, because cron does not start in my folder.
+- `>> /home/jawed/health.log` adds the script's output to the end of a log file, so each run adds a new report.
+- `2>&1` also sends the **error** messages into the same file, so nothing is lost.
+
+I used every minute first, **only to test**. After one or two minutes I looked at the result:
+```
+cat ~/health.log
+```
+It showed the health reports, one after another, each with its own time (for example `=== Health report: ... 11:47:01 ... ===`). That proved cron had run my script by itself, which is the log that the job writes.
+
+Then I changed the job to run once a day, so the log does not fill up:
+```
+0 2 * * * /home/jawed/devops-capstone/scripts/health.sh >> /home/jawed/health.log 2>&1
+```
+`crontab -l` should now show this line with `0 2`, not `* * * * *`.
+
+### 5.8 What I learned in this part
+- A script is a file of commands. It needs `#!/bin/bash` on top and `chmod +x` to run.
+- Variables, `$(...)`, `$1` and `if` are enough to build useful scripts.
+- A backup is a snapshot. Every run is a new file.
+- cron runs a script on a schedule. The five fields are minute, hour, day, month, weekday.
+- Logs are how a job tells me what it did, even when I am not watching.
 
 ---
 
