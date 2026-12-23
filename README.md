@@ -117,36 +117,115 @@ Read it left to right: (1) sort the lines so equal ones sit together, (2) count 
 
 ## Part 4: Checking a server's health
 
-| Command | What it tells me |
+**Why I practiced this on my laptop.** Ubuntu inside WSL is real Linux. Every command below works exactly the same on a real server (for example an AWS EC2 machine on Day 2). So I learned the commands here for free, and later I will only change the machine, not the commands.
+
+A DevOps engineer's first job on a server is to answer four questions: Is it busy? Is the disk full? Is the memory full? Is the service running? These commands answer them.
+
+| Command | Question it answers |
 |---|---|
-| `uptime` | How long the machine has run, and the load average |
-| `df -h` | How full the disk is |
-| `free -h` | Memory |
-| `ps` | Programs running in my own terminal |
-| `ps aux` | Every program of every user |
-| `top` | Live view of running programs (press `q` to quit) |
-| `sudo ss -tulpn` | Which ports are open and which program uses them |
+| `uptime` | How long has it run, and how busy is it? |
+| `df -h` | How full is the disk? |
+| `free -h` | How full is the memory? |
+| `ps` / `ps aux` / `top` | Which programs are running? |
+| `sudo ss -tulpn` | Which ports are open, and which program owns them? |
+| `curl -I http://localhost` | Is the web server answering? |
 
-**Load average** (three numbers) is how busy the machine was over the last 1, 5 and 15 minutes. Think of a shop with one cashier: 0 = no customers, 1 = one customer being served, 3 = one being served and two waiting. Compare it with the number of CPU cores (`nproc`). Near 0 means the machine is resting. Comparing the three numbers shows the trend (rising or falling).
-
-**`df -h`**: `-h` means human-readable (GB, MB instead of huge numbers). Watch `Use%`. Near 100% is dangerous because programs cannot write any more. For my Ubuntu disk, look at the line mounted on `/`.
-
-**`free -h`**: `total` is all memory, `used` is in use, `available` is what new programs can still use (the number that matters). **Swap** is emergency memory on the disk. It is slow and used only when RAM is full, so `0B` swap used is healthy.
-
-**Port.** A port is a numbered door on a computer. A web server listens on port 80, SSH on port 22. In `ss` output, `LISTEN` means someone is waiting at that door. `127.0.0.x` means only this machine can reach it. `0.0.0.0:80` means it can be reached from anywhere.
-
-**IP address.** An IP address is a computer's address on a network. IPv4 (like `172.18.204.165`) and IPv6 (like `2001:db8::1`) are two ways of writing one. The network gives it to the computer. nginx listens on both (`0.0.0.0:80` is IPv4 and `[::]:80` is IPv6).
-
-**Web server practice (nginx).** nginx is a program that serves web pages.
+### 4.1 uptime: is the machine busy?
 ```
-sudo apt install -y nginx
-sudo service nginx start
-sudo service nginx status
+# Shows how long the machine is running and the load average
+uptime
+```
+Output I got: the three numbers at the end were `0.04, 0.03, 0.00`.
+
+**Load average** = how busy the CPU was over the last **1, 5 and 15 minutes** (the three numbers, in that order). Think of a shop with one cashier: 0 means no customers, 1 means one customer being served, 3 means one being served and two waiting in the line. Compare the number with the CPU cores (`nproc` shows them). My values are near 0, so the machine was resting. If the 1-minute number is bigger than the 15-minute number, the machine is getting busier; if it is smaller, it is calming down. The 5-minute number is the middle step, which helps to see the direction.
+
+### 4.2 df -h: is the disk full?
+```
+# Shows disk usage in readable sizes
+df -h
+```
+Example output (my numbers were different, the shape is the same):
+```
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sdc       1007G   12G  944G   2% /
+```
+- `-h` means **human-readable** (GB and MB instead of a huge count of blocks).
+- Look at the line with `Mounted on /`. That is the main disk of my Ubuntu.
+- `Use%` is the important column. Near 100% is dangerous, because programs cannot write any more and servers start failing.
+- Note: my Windows C: drive is a different disk (it shows as `/mnt/c`). It was 99% full, which is a reminder to watch Use% on every disk.
+
+### 4.3 free -h: is the memory full?
+```
+# Shows RAM and swap usage
+free -h
+```
+Example shape:
+```
+               total   used   free  shared  buff/cache  available
+Mem:           3.8Gi  400Mi  3.0Gi   2Mi       450Mi       3.2Gi
+Swap:          1.0Gi     0B  1.0Gi
+```
+- `total` is all RAM, `used` is what programs use now.
+- **`available`** is the number that matters: how much new programs can still use.
+- **Swap** is emergency memory on the disk. It is slow, and it is used only when RAM is full. `Swap used = 0B` means the machine is healthy.
+
+### 4.4 ps, ps aux, top: which programs are running?
+```
+ps
+ps aux
+top
+```
+- `ps` showed only **two** programs for me: `bash` (my terminal) and `ps` itself. That is correct, because plain `ps` shows only the programs started from **my own terminal**.
+- `ps aux` shows **every program of every user** (the whole machine, including system programs and nginx). `a` = all users, `u` = show the owner, `x` = also programs without a terminal.
+- `top` is a live screen that keeps refreshing. Press `q` to quit.
+
+### 4.5 Ports: which door is open?
+A **port** is a numbered door on a computer. Each service waits at its own door. Port **80** is a web server (http), **22** is SSH (remote login), **53** is DNS (name to address lookup), **323** is the time service (chrony).
+
+```
+# t = TCP, u = UDP, l = only listening, p = show program, n = show numbers
+sudo ss -tulpn
+```
+Example shape of the output (shortened):
+```
+Netid State  Local Address:Port   Process
+udp   UNCONN 127.0.0.53%lo:53     systemd-resolve
+udp   UNCONN 127.0.0.1:323        chronyd
+tcp   LISTEN 0.0.0.0:80           nginx
+tcp   LISTEN [::]:80              nginx
+```
+- `LISTEN` means a program is waiting at that door.
+- `127.0.0.x` means only this machine can reach that door. `0.0.0.0:80` means anyone can reach it.
+- `0.0.0.0:80` is the **IPv4** line and `[::]:80` is the **IPv6** line. An **IP address** is a computer's address on a network, and IPv4 (like `172.18.204.165`) and IPv6 (like `2001:db8::1`) are two ways of writing it. nginx listens on both, so there are two lines.
+- I used `sudo ss -tulpn | grep 80`. The `|` (pipe) sends the output to `grep`, which keeps only lines that contain `80`, so I saw only the web server lines. (`grep :80` is even more exact.)
+
+### 4.6 nginx: a real service to monitor
+My laptop is not a real server, so there was no real service to watch. **nginx** is a real web server used on real servers. I installed it to get a real program that I can start, stop and check, exactly like on a server.
+
+```
+sudo apt update            # refresh the list of available software (do it first)
+sudo apt install -y nginx  # install nginx (-y answers "yes" automatically)
+sudo service nginx start   # start it
+sudo service nginx status  # check it
+curl -I http://localhost   # ask it for a reply
+```
+- `apt update` only refreshes the list. `apt install` really installs. I run `install` once only.
+- In `status`, **`active (running)`** means it works. Press `q` to leave that screen.
+- `curl -I` fetches only the top lines of the reply. **`HTTP/1.1 200 OK`** means the web server answered. I never typed a port, because the default port for http is 80.
+- `service` controls the program directly and needs **no port**. `curl` talks to the program **through port 80**, so it needs one. This is the difference between the two.
+
+Now the opposite test:
+```
+sudo service nginx stop
 curl -I http://localhost
 ```
-- In `status`, `active (running)` means it is working (press `q` to leave the page).
-- `curl -I` fetches only the top lines of the reply. `200 OK` means the web server answered. It uses port 80 automatically because that is the default for http.
-- `sudo service nginx stop` controls the program directly and needs no port. After it, `curl` shows "Connection refused" because nobody is listening any more. That is how I can tell a program is down.
+The result was `Connection refused`. Nobody is waiting at port 80 any more, so the door is closed. This is how I know a service is down. I started it again with `sudo service nginx start`. My `health.sh` script (Part 5) does this exact check: if `curl` works it prints `nginx OK`, otherwise `nginx DOWN`.
+
+### 4.7 What I learned in this part
+- Four questions on every server: busy (`uptime`), disk (`df -h`), memory (`free -h`), service (`curl` and `ss`).
+- Look at `Use%` on disk and `available` on memory, not at the biggest numbers.
+- `Connection refused` means the program is not running at that port.
+- The same commands will be used on AWS on Day 2.
 
 ---
 
