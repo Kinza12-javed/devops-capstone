@@ -1,0 +1,24 @@
+# Runs 3 services on one network that Compose creates itself. DB data lives in volume pgdata.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: todos
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  backend:
+    build: ./backend
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      - db
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+volumes:
+  pgdata:

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<body>
+<h2>Kinza's To-Do</h2>
+<input id="t" placeholder="new task">
+<button onclick="add()">Add</button>
+<ul id="list"></ul>
+<script>
+async function load() {
+  const r = await fetch("/api/todos");
+  const items = await r.json();
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  items.forEach(i => {
+    const li = document.createElement("li");
+    li.textContent = i.text;
+    list.appendChild(li);
+  });
+}
+async function add() {
+  const t = document.getElementById("t");
+  await fetch("/api/todos", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: t.value})});
+  t.value = "";
+  load();
+}
+load();
+</script>
+</body>
+</html>
