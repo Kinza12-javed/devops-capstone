@@ -18,3 +18,27 @@ jobs:
         run: |
           pip install -r requirements.txt pytest
           pytest -q
+
+  build-push:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Build image
+        run: docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/todo-${{ matrix.service }}:${{ github.sha }} day3-docker/todo-app/${{ matrix.service }}
+      - name: Trivy scan
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL --ignore-unfixed --exit-code 1 ${{ secrets.DOCKERHUB_USERNAME }}/todo-${{ matrix.service }}:${{ github.sha }}
+      - name: Tag latest and push
+        run: |
+          IMG=${{ secrets.DOCKERHUB_USERNAME }}/todo-${{ matrix.service }}
+          docker tag $IMG:${{ github.sha }} $IMG:latest
+          docker push $IMG:${{ github.sha }}
+          docker push $IMG:latest
