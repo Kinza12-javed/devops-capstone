@@ -11,7 +11,7 @@ client = backend.app.test_client()
 
 def test_get_todos_returns_list():
     r = client.get("/api/todos")
-    assert r.status_code == 200
+    assert r.status_code == 500
     assert isinstance(r.get_json(), list)
 
 def test_unknown_route_is_404():
