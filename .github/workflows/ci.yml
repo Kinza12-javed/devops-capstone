@@ -42,3 +42,20 @@ jobs:
           docker tag $IMG:${{ github.sha }} $IMG:latest
           docker push $IMG:${{ github.sha }}
           docker push $IMG:latest
+
+  deploy:
+    needs: build-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare ssh key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/key.pem
+          chmod 600 ~/.ssh/key.pem
+          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
+      - name: Copy compose file
+        run: scp -i ~/.ssh/key.pem day3-docker/todo-app/docker-compose.prod.yml ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:~/todo-app/
+      - name: Deploy
+        run: ssh -i ~/.ssh/key.pem ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} "cd ~/todo-app && docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d"

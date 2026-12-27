@@ -1,0 +1,24 @@
+# Server ke liye compose: images Docker Hub se aati hain (build nahi hota)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: todos
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  backend:
+    image: kinzatayyeba/todo-backend:latest
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      - db
+  frontend:
+    image: kinzatayyeba/todo-frontend:latest
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+volumes:
+  pgdata:
