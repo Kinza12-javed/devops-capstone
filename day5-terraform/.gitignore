@@ -1,0 +1,6 @@
+# Terraform ki local files aur state Git mein nahi jaani chahiye
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
