@@ -1,0 +1,6 @@
+# Terraform ki state, plugin aur Ansible ki inventory (IPs har baar badalte hain) Git mein nahi jaate
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+inventory.ini
