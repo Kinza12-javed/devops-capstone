@@ -1,0 +1,24 @@
+# nginx.yml - web servers par nginx install karo, page rakho, nginx chalao
+- name: Install and start nginx on all web servers
+  hosts: web
+  become: true
+  tasks:
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 120
+
+    - name: Put our page
+      ansible.builtin.copy:
+        content: "<h1>Kinza Day 6: {{ inventory_hostname }}</h1>\n"
+        dest: /var/www/html/index.html
+        mode: "0644"
+
+    - name: Start nginx and keep it enabled at boot
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
