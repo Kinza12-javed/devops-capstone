@@ -1,0 +1,8 @@
+# configmap.yaml - database ki aam settings (database ka naam aur user), password yahan nahi
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  POSTGRES_DB: "todos"
+  POSTGRES_USER: "todo"

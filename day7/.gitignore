@@ -1,0 +1,6 @@
+# .gitignore - ye cheezein Git mein nahi jaani chahiye
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+k8s/secret.yaml
